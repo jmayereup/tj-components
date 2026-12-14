@@ -1927,6 +1927,14 @@ class TjTest extends HTMLElement {
             `;
         } else if (this.hasSubmitted) {
             submissionCardHTML = `
+                <div class="tj-submission-card tj-screenshot-info-card">
+                    <div class="tj-screenshot-note">
+                        📸 Take a screenshot showing your name and score above to send to your teacher.<span class="tj-th-sub">แคปหน้าจอชื่อและคะแนนด้านบนส่งให้ครูผู้สอน</span>
+                    </div>
+                </div>
+            `;
+        } else if (this.hasSubmitted) {
+            submissionCardHTML = `
                 <div class="tj-submission-card tj-verified-card">
                     <div class="tj-verified-status">
                         ✓ Score report successfully submitted and recorded.
@@ -1971,6 +1979,9 @@ class TjTest extends HTMLElement {
                         </button>
                     </div>
                     <div id="submitStatusMsg" class="tj-error-msg hidden" style="margin-top: 0.25em;"></div>
+                    <p class="tj-screenshot-hint">
+                        📸 You can also take a screenshot showing your name and score above as backup.<span class="tj-th-sub">หรือแคปหน้าจอชื่อและคะแนนด้านบนเก็บไว้ได้</span>
+                    </p>
                     <p class="tj-screenshot-hint">
                         📸 You can also take a screenshot showing your name and score above as backup.<span class="tj-th-sub">หรือแคปหน้าจอชื่อและคะแนนด้านบนเก็บไว้ได้</span>
                     </p>
