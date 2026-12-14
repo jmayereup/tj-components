@@ -838,6 +838,13 @@
   gap: 0.75em;
 }
 
+.tj-report-score-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75em;
+}
+
 .tj-final-score-badge {
   background: linear-gradient(135deg, #2563eb, #7c3aed);
   color: #ffffff;
@@ -847,6 +854,34 @@
   font-weight: 800;
   letter-spacing: 0.05em;
   box-shadow: 0 4px 15px rgba(37, 99, 235, 0.3);
+}
+
+.tj-report-student-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  padding: 0.45em 1.1em;
+  border-radius: var(--tj-border-radius-full);
+  background: var(--tj-bg-alt);
+  border: 1px solid var(--tj-border-main);
+  font-size: 1.05em;
+  font-weight: 700;
+  color: var(--tj-text-main);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tj-report-student-id {
+  color: var(--tj-primary-color);
+  font-weight: 800;
+}
+
+.tj-report-student-homeroom {
+  color: var(--tj-text-muted);
+  font-weight: 600;
+  font-size: 0.92em;
 }
 
 .tj-summary-table {

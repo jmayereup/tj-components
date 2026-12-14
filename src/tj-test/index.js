@@ -1831,6 +1831,12 @@ class TjTest extends HTMLElement {
             ? `YOUR SCORE: ${highestPassedTitle.toUpperCase()}`
             : `YOUR SCORE: ${totalScore} / ${totalQuestions} (${totalPct}%)`;
 
+        const initialStudentSummaryHtml = this._formatReportStudentSummaryHtml(
+            this.studentInfo?.nickname,
+            this.studentInfo?.studentId,
+            this.studentInfo?.homeroom
+        );
+
         // UNIFIED SUBMISSION CARD: Student information and submit code are entered in the SAME place
         let submissionCardHTML = '';
         if (this.hasSubmitted) {
@@ -1919,7 +1925,12 @@ class TjTest extends HTMLElement {
 
         reportContainer.innerHTML = `
             <h3 class="tj-h3" style="font-size: 1.6em; margin: 0; color: var(--tj-text-main);">Test Summary</h3>
-            <div class="tj-final-score-badge">${scoreBadgeContent}</div>
+            <div class="tj-report-score-header">
+                <div class="tj-final-score-badge">${scoreBadgeContent}</div>
+                <div id="reportStudentSummary" class="tj-report-student-summary${initialStudentSummaryHtml ? '' : ' hidden'}">
+                    ${initialStudentSummaryHtml}
+                </div>
+            </div>
             <p style="color: var(--tj-text-muted); max-width: 600px; margin: 0;">
                 Based on your test performance, your score has been evaluated and verified.
             </p>
@@ -1997,6 +2008,30 @@ class TjTest extends HTMLElement {
         }
         if (resubmitBtn) {
             resubmitBtn.onclick = () => this.submitScoreReport(Boolean(this._submittedViaScreenshot));
+        }
+
+        if (!this.hasSubmitted) {
+            const studentSummaryElem = reportContainer.querySelector('#reportStudentSummary');
+            const nicknameInput = reportContainer.querySelector('#submitNicknameInput');
+            const studentIdInput = reportContainer.querySelector('#submitStudentIdInput');
+            const homeroomInput = reportContainer.querySelector('#submitHomeroomInput');
+
+            const syncStudentSummary = () => {
+                if (!studentSummaryElem) return;
+                const html = this._formatReportStudentSummaryHtml(
+                    nicknameInput ? nicknameInput.value : this.studentInfo?.nickname,
+                    studentIdInput ? studentIdInput.value : this.studentInfo?.studentId,
+                    homeroomInput ? homeroomInput.value : this.studentInfo?.homeroom
+                );
+                studentSummaryElem.innerHTML = html;
+                studentSummaryElem.classList.toggle('hidden', !html);
+            };
+
+            [nicknameInput, studentIdInput, homeroomInput].forEach((input) => {
+                if (input) {
+                    input.addEventListener('input', syncStudentSummary);
+                }
+            });
         }
 
         if (this.testMode) {
@@ -2227,6 +2262,20 @@ class TjTest extends HTMLElement {
         this.isSubmitting = false;
         this.saveStateToLocalStorage();
         this.renderFinalReport();
+    }
+
+    _formatReportStudentSummaryHtml(nickname, studentId, homeroom) {
+        const cleanName = (nickname || '').trim();
+        const cleanId = (studentId || '').trim();
+        const cleanHomeroom = (homeroom || '').trim();
+        if (!cleanName && !cleanId && !cleanHomeroom) return '';
+
+        const icon = this.hasSubmitted ? '🔒' : '👤';
+        const parts = [];
+        if (cleanName) parts.push(`<span class="tj-report-student-name">${this.escapeHtml(cleanName)}</span>`);
+        if (cleanId) parts.push(`<span class="tj-report-student-id">#${this.escapeHtml(cleanId)}</span>`);
+        if (cleanHomeroom) parts.push(`<span class="tj-report-student-homeroom">• Class ${this.escapeHtml(cleanHomeroom)}</span>`);
+        return `<span class="tj-report-student-icon" aria-hidden="true">${icon}</span>${parts.join(' ')}`;
     }
 
     escapeHtml(str) {
