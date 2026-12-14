@@ -129,6 +129,13 @@ class TjTest extends HTMLElement {
     attributeChangedCallback(name, oldValue, newValue) {
         if (name === 'submission-url') {
             this.submissionUrl = (newValue || '').trim();
+            if (this.isConnected && this.testCompleted && !this.hasSubmitted) {
+                const reportContainer = this.shadowRoot ? this.shadowRoot.getElementById('finalReportContainer') : null;
+                const hasSubmitBtn = reportContainer ? reportContainer.querySelector('#submitResultsBtn') : null;
+                if (Boolean(hasSubmitBtn) !== this.canSubmitOnline) {
+                    this.renderFinalReport();
+                }
+            }
         } else if (name === 'test-mode') {
             if (oldValue === newValue) return;
             if (this.isConnected) {
@@ -1112,7 +1119,7 @@ class TjTest extends HTMLElement {
         if (confirmResubmitBtn && resubmitConfirmModal) {
             confirmResubmitBtn.onclick = () => {
                 resubmitConfirmModal.classList.remove('active');
-                this.submitScoreReport(Boolean(this._pendingResubmitScreenshot), true);
+                this.submitScoreReport(true);
             };
         }
 
@@ -1845,9 +1852,8 @@ class TjTest extends HTMLElement {
             return `
                 <tr>
                     <td style="font-weight: 600;">${this.escapeHtml(sec.title)}</td>
-                    <td>${res.score} / ${res.total}</td>
-                    <td>${res.percentage}%</td>
-                    <td>${passReqLabel}</td>
+                    <td>${res.score}/${res.total} (${res.percentage}%)</td>
+                    ${hasAnyThreshold ? `<td>${passReqLabel}</td>` : ''}
                     <td>${statusBadge}</td>
                 </tr>
             `;
@@ -1909,36 +1915,27 @@ class TjTest extends HTMLElement {
             this.studentInfo?.homeroom
         );
 
-        // UNIFIED SUBMISSION CARD: Student information and submit code are entered in the SAME place
+        // SUBMISSION CARD: Prominent card placed directly below score & locked student identity
         let submissionCardHTML = '';
-        if (this.hasSubmitted) {
-            // IMMUTABLE LOCKED STATE: Once sent / verified, student information cannot be edited under any circumstances
-            const isScreenshot = Boolean(this._submittedViaScreenshot);
+        if (!this.canSubmitOnline) {
+            submissionCardHTML = `
+                <div class="tj-submission-card tj-screenshot-info-card">
+                    <div class="tj-screenshot-note">
+                        📸 Take a screenshot showing your name and score above to send to your teacher.<span class="tj-th-sub">แคปหน้าจอชื่อและคะแนนด้านบนส่งให้ครูผู้สอน</span>
+                    </div>
+                </div>
+            `;
+        } else if (this.hasSubmitted) {
             submissionCardHTML = `
                 <div class="tj-submission-card tj-verified-card">
-                    <div class="tj-submission-header">
-                        <span class="tj-verified-icon">🔒</span>
-                        <div>
-                            <div class="tj-verified-name">
-                                ${this.escapeHtml(this.studentInfo.nickname)}
-                                <span class="tj-verified-id">(${this.escapeHtml(this.studentInfo.studentId)})</span>
-                                ${this.studentInfo.homeroom ? `<span class="tj-verified-homeroom">• Class ${this.escapeHtml(this.studentInfo.homeroom)}</span>` : ''}
-                            </div>
-                            <div class="tj-report-timestamp">📅 Completed: ${completedDate}</div>
-                        </div>
-                    </div>
                     <div class="tj-verified-status">
-                        ${isScreenshot 
-                            ? '📸 Report card verified! Take a screenshot of this summary to send to your teacher. / แคปหน้าจอผลการเรียนนี้ส่งให้ครูผู้สอน'
-                            : (this.hasValidSubmissionUrl
-                                ? '✓ Score report successfully submitted and recorded.'
-                                : '✓ Score report verified via code (no online spreadsheet URL configured).')}
+                        ✓ Score report successfully submitted and recorded.
                     </div>
                     ${!this.testMode ? `
                     <div class="tj-resubmit-row">
-                        <span class="tj-resubmit-hint">Student identity is permanently locked to <strong>${this.escapeHtml(this.studentInfo.nickname)}</strong>. You can fix mistakes and resubmit updated scores anytime.</span>
+                        <span class="tj-resubmit-hint">Student identity is locked. You can fix mistakes and resubmit updated scores.</span>
                         <button id="resubmitResultsBtn" class="tj-btn tj-btn-primary" type="button">
-                            ${isScreenshot ? '📸 Update Score for Screenshot' : '📤 Resubmit Updated Score'}
+                            📤 Resubmit Updated Score
                         </button>
                     </div>
                     <div id="submitStatusMsg" class="tj-error-msg hidden" style="margin-top: 0.5em;"></div>
@@ -1950,125 +1947,110 @@ class TjTest extends HTMLElement {
                 </div>
             `;
         } else {
-            // UNIFIED ENTRY FORM: Nickname, Student ID, Homeroom, and Submit Code for BOTH practice/formative and test modes
             submissionCardHTML = `
-                <div class="tj-submission-card">
+                <div class="tj-submission-card tj-submission-card-prominent">
                     <div class="tj-submission-header">
-                        <span class="tj-submission-icon">📝</span>
+                        <span class="tj-submission-icon">📤</span>
                         <div>
-                            <h4 style="margin: 0; color: var(--tj-text-main); font-size: 1.1em;">
-                                ${this.testMode ? 'Test Assessment Submission' : 'Practice / Formative Assessment Submission'}
+                            <h4 style="margin: 0; color: var(--tj-text-main); font-size: 1.08em;">
+                                ${this.testMode ? 'Submit Your Test Score<span class="tj-th-sub">ส่งคะแนนสอบ</span>' : 'Submit Your Score<span class="tj-th-sub">ส่งคะแนน</span>'}
                             </h4>
-                            <p style="margin: 0; font-size: 0.85em; color: var(--tj-text-muted);">
-                                Enter your details and the Submit Code provided by your teacher. If no code was provided, you can simply take a screenshot!
+                            <p style="margin: 0.15em 0 0 0; font-size: 0.85em; color: var(--tj-text-muted);">
+                                Enter the Submit Code from your teacher to record your score.
                             </p>
                         </div>
                     </div>
-                    <div class="tj-form-row" style="margin-top: 0.75em;">
-                        <div class="tj-form-group" style="flex: 1;">
-                            <label class="tj-form-label" for="submitNicknameInput">Student Nickname *</label>
-                            <input type="text" id="submitNicknameInput" class="tj-input" placeholder="e.g. Jake" value="${this.escapeHtml(this.studentInfo?.nickname || '')}" autocomplete="one-time-code" data-lpignore="true">
-                        </div>
-                        <div class="tj-form-group" style="flex: 1;">
-                            <label class="tj-form-label" for="submitStudentIdInput">Student ID *</label>
-                            <input type="text" id="submitStudentIdInput" class="tj-input" placeholder="e.g. 01" value="${this.escapeHtml(this.studentInfo?.studentId || '')}" autocomplete="one-time-code" data-lpignore="true">
-                        </div>
-                        <div class="tj-form-group" style="flex: 1;">
-                            <label class="tj-form-label" for="submitHomeroomInput">Homeroom</label>
-                            <input type="text" id="submitHomeroomInput" class="tj-input" placeholder="e.g. 1/1" value="${this.escapeHtml(this.studentInfo?.homeroom || '')}" autocomplete="one-time-code" data-lpignore="true">
-                        </div>
-                    </div>
-                    <div class="tj-form-group" style="margin-top: 0.75em;">
+                    <div class="tj-form-group">
                         <label class="tj-form-label" for="submitTeacherCodeInput">Submit Code (same as Start Code, if provided)</label>
                         <input type="text" id="submitTeacherCodeInput" class="tj-submission-input" placeholder="Enter Submit Code (e.g. 1234)" autocomplete="one-time-code" data-lpignore="true">
                     </div>
                     <div class="tj-submission-actions">
-                        <button id="submitResultsBtn" class="tj-btn tj-btn-primary" type="button">
-                            📤 Submit Score / ส่งคะแนน
-                        </button>
-                        <button id="verifyScreenshotBtn" class="tj-btn-screenshot" type="button">
-                            📸 Just Take Screenshot (No Code Required) / แคปหน้าจอเท่านั้น
+                        <button id="submitResultsBtn" class="tj-btn tj-btn-primary tj-btn-submit-prominent tj-btn-bilingual" type="button">
+                            <span>📤 Submit Score</span>
+                            <span class="tj-th-sub">ส่งคะแนน</span>
                         </button>
                     </div>
-                    <div id="submitStatusMsg" class="tj-error-msg hidden" style="margin-top: 0.5em;"></div>
+                    <div id="submitStatusMsg" class="tj-error-msg hidden" style="margin-top: 0.25em;"></div>
+                    <p class="tj-screenshot-hint">
+                        📸 You can also take a screenshot showing your name and score above as backup.<span class="tj-th-sub">หรือแคปหน้าจอชื่อและคะแนนด้านบนเก็บไว้ได้</span>
+                    </p>
                 </div>
             `;
         }
 
         reportContainer.innerHTML = `
-            <h3 class="tj-h3" style="font-size: 1.6em; margin: 0; color: var(--tj-text-main);">Test Summary</h3>
             <div class="tj-report-score-header">
+                <h3 class="tj-h3 tj-report-title">Test Summary</h3>
                 <div class="tj-final-score-badge">${scoreBadgeContent}</div>
                 <div id="reportStudentSummary" class="tj-report-student-summary${initialStudentSummaryHtml ? '' : ' hidden'}">
                     ${initialStudentSummaryHtml}
                 </div>
+                <div class="tj-report-timestamp">📅 ${completedDate}</div>
             </div>
-            <p style="color: var(--tj-text-muted); max-width: 600px; margin: 0;">
-                Based on your test performance, your score has been evaluated and verified.
-            </p>
-            <table class="tj-summary-table">
-                <thead>
-                    <tr>
-                        <th>Section</th>
-                        <th>Score</th>
-                        <th>Accuracy</th>
-                        <th>Pass Req</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${summaryRows}
-                </tbody>
-            </table>
-            ${writtenAnswersHTML}
-            ${writtenNoteHTML}
 
             ${submissionCardHTML}
+
+            <div class="tj-report-details-section">
+                <div class="tj-report-section-label">Score Breakdown</div>
+                <div class="tj-summary-table-wrap">
+                    <table class="tj-summary-table">
+                        <thead>
+                            <tr>
+                                <th>Section</th>
+                                <th>Score</th>
+                                ${hasAnyThreshold ? '<th>Pass</th>' : ''}
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${summaryRows}
+                        </tbody>
+                    </table>
+                </div>
+                ${writtenNoteHTML}
+                ${writtenAnswersHTML}
+            </div>
+
+            ${!this.testMode ? `
+            <div class="tj-report-actions">
+                <button id="reviewAndFixBtn" class="tj-btn tj-btn-primary tj-btn-bilingual" type="button" style="width: 100%;">
+                    <span>✏️ Review &amp; Fix Mistakes</span>
+                    <span class="tj-th-sub">แก้ไขข้อผิดพลาด</span>
+                </button>
+                <button id="clearAndRetakeBtn" class="tj-btn-restart tj-btn-bilingual" type="button">
+                    <span>🔄 Clear Cache &amp; Start Again</span>
+                    <span class="tj-th-sub">ล้างข้อมูลและเริ่มใหม่</span>
+                </button>
+            </div>
+            ` : ''}
 
             ${this.testMode ? `
             <div class="tj-teacher-retest-card">
                 <div class="tj-teacher-retest-header">
                     <span class="tj-teacher-icon">🔐</span>
                     <div>
-                        <h4 class="tj-teacher-retest-title">Teacher Re-Test Authorization / สำหรับครูผู้สอน</h4>
+                        <h4 class="tj-teacher-retest-title">Teacher Re-Test Authorization<span class="tj-th-sub">สำหรับครูผู้สอน</span></h4>
                         <p class="tj-teacher-retest-desc">Enter the Teacher Code to authorize a full re-test for this student. All questions and scores will reset, while student information is retained.</p>
                     </div>
                 </div>
                 <div class="tj-teacher-retest-controls">
                     <input type="password" id="reportTeacherCodeInput" class="tj-input" placeholder="Enter Teacher Code" autocomplete="off" data-lpignore="true">
-                    <button id="reportRetestBtn" class="tj-btn tj-btn-restart" type="button">🔄 Allow Re-Test / อนุญาตให้สอบใหม่</button>
+                    <button id="reportRetestBtn" class="tj-btn tj-btn-restart tj-btn-bilingual" type="button">
+                        <span>🔄 Allow Re-Test</span>
+                        <span class="tj-th-sub">อนุญาตให้สอบใหม่</span>
+                    </button>
                 </div>
                 <div id="reportTeacherCodeError" class="tj-error-msg hidden">Invalid Teacher Code.</div>
-            </div>
-            ` : ''}
-
-            <div class="tj-screenshot-banner">
-                <span class="tj-screenshot-icon">📸</span>
-                <span>${this.hasValidSubmissionUrl ? 'Alternatively, take' : 'Take'} a screenshot of this summary table to send to your teacher. / แคปหน้าจอผลการเรียนนี้ส่งให้ครูผู้สอน</span>
-            </div>
-
-            ${!this.testMode ? `
-            <div class="tj-report-actions">
-                <button id="reviewAndFixBtn" class="tj-btn tj-btn-primary" type="button" style="display: inline-flex; align-items: center; gap: 0.5em;">
-                    ✏️ Review & Fix Mistakes / แก้ไขข้อผิดพลาด
-                </button>
-                <button id="clearAndRetakeBtn" class="tj-btn-restart" type="button">
-                    🔄 Clear Cache & Start Again / ล้างข้อมูลและเริ่มใหม่
-                </button>
             </div>
             ` : ''}
         `;
 
         const submitBtn = reportContainer.querySelector('#submitResultsBtn');
-        const verifyScreenshotBtn = reportContainer.querySelector('#verifyScreenshotBtn');
         const codeInput = reportContainer.querySelector('#submitTeacherCodeInput');
         const resubmitBtn = reportContainer.querySelector('#resubmitResultsBtn');
 
         if (submitBtn) {
             submitBtn.onclick = () => this.submitScoreReport(false);
-        }
-        if (verifyScreenshotBtn) {
-            verifyScreenshotBtn.onclick = () => this.submitScoreReport(true);
         }
         if (codeInput) {
             codeInput.onkeydown = (e) => {
@@ -2079,31 +2061,7 @@ class TjTest extends HTMLElement {
             };
         }
         if (resubmitBtn) {
-            resubmitBtn.onclick = () => this.submitScoreReport(Boolean(this._submittedViaScreenshot));
-        }
-
-        if (!this.hasSubmitted) {
-            const studentSummaryElem = reportContainer.querySelector('#reportStudentSummary');
-            const nicknameInput = reportContainer.querySelector('#submitNicknameInput');
-            const studentIdInput = reportContainer.querySelector('#submitStudentIdInput');
-            const homeroomInput = reportContainer.querySelector('#submitHomeroomInput');
-
-            const syncStudentSummary = () => {
-                if (!studentSummaryElem) return;
-                const html = this._formatReportStudentSummaryHtml(
-                    nicknameInput ? nicknameInput.value : this.studentInfo?.nickname,
-                    studentIdInput ? studentIdInput.value : this.studentInfo?.studentId,
-                    homeroomInput ? homeroomInput.value : this.studentInfo?.homeroom
-                );
-                studentSummaryElem.innerHTML = html;
-                studentSummaryElem.classList.toggle('hidden', !html);
-            };
-
-            [nicknameInput, studentIdInput, homeroomInput].forEach((input) => {
-                if (input) {
-                    input.addEventListener('input', syncStudentSummary);
-                }
-            });
+            resubmitBtn.onclick = () => this.submitScoreReport(false);
         }
 
         if (this.testMode) {
@@ -2162,37 +2120,25 @@ class TjTest extends HTMLElement {
         this.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    async submitScoreReport(isScreenshotOnly = false, bypassConfirm = false) {
-        const nicknameElem = this.shadowRoot.getElementById('submitNicknameInput');
-        const studentIdElem = this.shadowRoot.getElementById('submitStudentIdInput');
-        const homeroomElem = this.shadowRoot.getElementById('submitHomeroomInput');
+    async submitScoreReport(bypassConfirm = false) {
         const codeInput = this.shadowRoot.getElementById('submitTeacherCodeInput');
 
-        let nickname = (this.studentInfo?.nickname || '').trim();
-        let studentId = (this.studentInfo?.studentId || '').trim();
-        let homeroom = (this.studentInfo?.homeroom || '').trim();
-
-        // If not already submitted, read from form inputs
-        if (!this.hasSubmitted) {
-            if (nicknameElem) nickname = nicknameElem.value.trim();
-            if (studentIdElem) studentId = studentIdElem.value.trim();
-            if (homeroomElem) homeroom = homeroomElem.value.trim();
-        }
-        // If already submitted, student identity is permanently locked to prevent sending under a friend's name
+        // Student identity is captured on the start screen and remains immutable on the report card
+        const nickname = (this.studentInfo?.nickname || '').trim();
+        const studentId = (this.studentInfo?.studentId || '').trim();
+        const homeroom = (this.studentInfo?.homeroom || '').trim();
 
         const enteredCode = codeInput ? codeInput.value.trim() : (this._lastEnteredSubmitCode || '');
 
         const msgElem = this.shadowRoot.getElementById('submitStatusMsg');
-        const submitBtn = this.shadowRoot.getElementById('submitResultsBtn') || 
-                          this.shadowRoot.getElementById('verifyScreenshotBtn') || 
+        const submitBtn = this.shadowRoot.getElementById('submitResultsBtn') ||
                           this.shadowRoot.getElementById('resubmitResultsBtn');
 
         if (this.isSubmitting) return;
         if (this.testMode && this.hasSubmitted) return;
 
         // In practice / non-test mode, prompt student to confirm if they have already submitted
-        if (!bypassConfirm && !this.testMode && this.hasSubmitted && !isScreenshotOnly) {
-            this._pendingResubmitScreenshot = isScreenshotOnly;
+        if (!bypassConfirm && !this.testMode && this.hasSubmitted) {
             const resubmitModal = this.shadowRoot.getElementById('resubmitConfirmModal');
             if (resubmitModal) {
                 resubmitModal.classList.add('active');
@@ -2209,38 +2155,35 @@ class TjTest extends HTMLElement {
             return;
         }
 
-        // Submitting via code (works for BOTH practice/formative assessments and tests)
-        if (!isScreenshotOnly) {
-            const configuredCode = (this.submitCode || '').trim().toLowerCase();
-            // If teacher configured a submit code:
-            if (configuredCode) {
-                if (!enteredCode) {
-                    if (msgElem) {
-                        msgElem.classList.remove('hidden');
-                        msgElem.style.color = 'var(--tj-primary-color)';
-                        msgElem.textContent = 'ℹ️ Submit Code required to submit score. If your teacher did not provide a code, click "Just Take Screenshot" instead.';
-                    }
-                    return;
+        const configuredCode = (this.submitCode || '').trim().toLowerCase();
+        // If teacher configured a submit code:
+        if (configuredCode) {
+            if (!enteredCode) {
+                if (msgElem) {
+                    msgElem.classList.remove('hidden');
+                    msgElem.style.color = 'var(--tj-primary-color)';
+                    msgElem.textContent = 'ℹ️ Enter the Submit Code from your teacher to submit your score, or take a screenshot of your name and score above.';
                 }
-                const cleanEntered = enteredCode.toLowerCase();
-                const matchesSubmit = cleanEntered === configuredCode;
-                const matchesTeacher = cleanEntered === (this.teacherCode || '').trim().toLowerCase();
-                const matchesStart = cleanEntered === (this.startCode || '').trim().toLowerCase();
+                return;
+            }
+            const cleanEntered = enteredCode.toLowerCase();
+            const matchesSubmit = cleanEntered === configuredCode;
+            const matchesTeacher = cleanEntered === (this.teacherCode || '').trim().toLowerCase();
+            const matchesStart = cleanEntered === (this.startCode || '').trim().toLowerCase();
 
-                if (!matchesSubmit && !matchesTeacher && !matchesStart) {
-                    if (msgElem) {
-                        msgElem.classList.remove('hidden');
-                        msgElem.style.color = 'var(--tj-error-color)';
-                        msgElem.textContent = '❌ Invalid Submit Code. If your teacher did not provide a code, click "Just Take Screenshot" instead.';
-                    }
-                    return;
+            if (!matchesSubmit && !matchesTeacher && !matchesStart) {
+                if (msgElem) {
+                    msgElem.classList.remove('hidden');
+                    msgElem.style.color = 'var(--tj-error-color)';
+                    msgElem.textContent = '❌ Invalid Submit Code. Please check the code and try again, or take a screenshot of your name and score above.';
                 }
+                return;
             }
         }
 
         this.isSubmitting = true;
         this._lastEnteredSubmitCode = enteredCode;
-        this._submittedViaScreenshot = isScreenshotOnly;
+        this._submittedViaScreenshot = false;
         if (msgElem) msgElem.classList.add('hidden');
         const originalBtnHtml = submitBtn ? submitBtn.innerHTML : '';
         if (submitBtn) {
@@ -2256,64 +2199,49 @@ class TjTest extends HTMLElement {
         const totalScore = this.sectionResults.reduce((sum, r) => sum + (r ? r.score : 0), 0);
         const totalQuestions = this.sectionResults.reduce((sum, r) => sum + (r ? r.total : 0), 0);
 
-        if (!isScreenshotOnly) {
-            const payload = {
-                quizName: this.activityTitle,
-                nickname: nickname,
-                homeroom: homeroom,
-                studentId: studentId,
-                score: totalScore,
-                total: totalQuestions,
-                writtenAnswers: this.getWrittenAnswersString(),
-                timestamp: new Date().toISOString(),
-                teacherCode: enteredCode,
-                mode: this.testMode ? 'test' : 'practice'
-            };
+        const payload = {
+            quizName: this.activityTitle,
+            nickname: nickname,
+            homeroom: homeroom,
+            studentId: studentId,
+            score: totalScore,
+            total: totalQuestions,
+            writtenAnswers: this.getWrittenAnswersString(),
+            timestamp: new Date().toISOString(),
+            teacherCode: enteredCode,
+            mode: this.testMode ? 'test' : 'practice'
+        };
 
-            const rawSubmissionUrl = this.submissionUrl || resolveComponentParams(this).submissionUrl;
-            let submissionUrl = (rawSubmissionUrl || '').trim();
+        const rawSubmissionUrl = this.submissionUrl || resolveComponentParams(this).submissionUrl;
+        let submissionUrl = (rawSubmissionUrl || '').trim();
 
-            if (!this._isValidSubmissionUrl(submissionUrl) && typeof this.resolveSubmissionUrl === 'function') {
-                try {
-                    const resolvedUrl = await this.resolveSubmissionUrl();
-                    if (this._isValidSubmissionUrl(resolvedUrl)) {
-                        submissionUrl = resolvedUrl.trim();
-                        this.submissionUrl = submissionUrl;
-                        this.setAttribute('submission-url', submissionUrl);
-                    }
-                } catch (err) {
-                    console.error('Failed to resolve submission URL on demand:', err);
+        if (!this._isValidSubmissionUrl(submissionUrl) && typeof this.resolveSubmissionUrl === 'function') {
+            try {
+                const resolvedUrl = await this.resolveSubmissionUrl();
+                if (this._isValidSubmissionUrl(resolvedUrl)) {
+                    submissionUrl = resolvedUrl.trim();
+                    this.submissionUrl = submissionUrl;
+                    this.setAttribute('submission-url', submissionUrl);
                 }
+            } catch (err) {
+                console.error('Failed to resolve submission URL on demand:', err);
             }
+        }
 
-            if (this._isValidSubmissionUrl(submissionUrl)) {
-                try {
-                    const body = JSON.stringify(payload);
-                    const fetchOptions = {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        body
-                    };
-                    if (body.length < 60000) {
-                        fetchOptions.keepalive = true;
-                    }
-                    await fetch(submissionUrl, fetchOptions);
-                } catch (err) {
-                    console.error('Score submission failed:', err, payload);
-                    this.isSubmitting = false;
-                    if (submitBtn) {
-                        submitBtn.disabled = false;
-                        submitBtn.innerHTML = originalBtnHtml;
-                    }
-                    if (msgElem) {
-                        msgElem.classList.remove('hidden');
-                        msgElem.style.color = 'var(--tj-error-color)';
-                        msgElem.textContent = '❌ Network error: Could not send score to the spreadsheet. Please try again or take a screenshot.';
-                    }
-                    return;
+        if (this._isValidSubmissionUrl(submissionUrl)) {
+            try {
+                const body = JSON.stringify(payload);
+                const fetchOptions = {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body
+                };
+                if (body.length < 60000) {
+                    fetchOptions.keepalive = true;
                 }
-            } else if (this.requiresSubmissionUrl) {
-                console.warn('Submission blocked: required teacher submission URL is unavailable.', payload);
+                await fetch(submissionUrl, fetchOptions);
+            } catch (err) {
+                console.error('Score submission failed:', err, payload);
                 this.isSubmitting = false;
                 if (submitBtn) {
                     submitBtn.disabled = false;
@@ -2322,12 +2250,25 @@ class TjTest extends HTMLElement {
                 if (msgElem) {
                     msgElem.classList.remove('hidden');
                     msgElem.style.color = 'var(--tj-error-color)';
-                    msgElem.textContent = '❌ Could not load the teacher submission URL. Please check your internet connection and tap Submit again, or take a screenshot.';
+                    msgElem.textContent = '❌ Network error: Could not send score to the spreadsheet. Please try again or take a screenshot.';
                 }
                 return;
-            } else {
-                console.log(`[${this.testMode ? 'Test' : 'Practice'}] Score report logged via code (no submission URL):`, payload);
             }
+        } else {
+            console.warn('Submission blocked: no valid teacher submission URL is available.', payload);
+            this.isSubmitting = false;
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnHtml;
+            }
+            if (msgElem) {
+                msgElem.classList.remove('hidden');
+                msgElem.style.color = 'var(--tj-error-color)';
+                msgElem.textContent = this.requiresSubmissionUrl
+                    ? '❌ Could not load the teacher submission URL. Please check your internet connection and tap Submit again, or take a screenshot.'
+                    : '❌ Online submission is not configured for this test. Please take a screenshot of your name and score above.';
+            }
+            return;
         }
 
         this.hasSubmitted = true;
@@ -2446,8 +2387,8 @@ class TjTest extends HTMLElement {
         this.userAnswers = saved.userAnswers || {};
         this.studentInfo = saved.studentInfo || { nickname: '', studentId: '', homeroom: '' };
         this.completedTimestamp = saved.completedTimestamp || null;
-        this.hasSubmitted = saved.hasSubmitted || false;
-        this._submittedViaScreenshot = saved.submittedViaScreenshot || false;
+        this.hasSubmitted = Boolean(saved.hasSubmitted && !saved.submittedViaScreenshot);
+        this._submittedViaScreenshot = false;
         this._lastEnteredSubmitCode = saved.lastEnteredSubmitCode || '';
 
         if (this.testMode && !this.testCompleted) {
@@ -2542,7 +2483,7 @@ class TjTest extends HTMLElement {
 
     _isValidSubmissionUrl(url) {
         const trimmed = (url || '').trim();
-        return Boolean(trimmed) && !trimmed.includes('YOUR_GAS_URL') && !trimmed.includes('YOUR_SCRIPT_ID');
+        return Boolean(trimmed) && /^https?:\/\//i.test(trimmed) && !trimmed.includes('YOUR_GAS_URL') && !trimmed.includes('YOUR_SCRIPT_ID');
     }
 
     get requiresSubmissionUrl() {
@@ -2552,6 +2493,10 @@ class TjTest extends HTMLElement {
     get hasValidSubmissionUrl() {
         const url = this.submissionUrl || resolveComponentParams(this).submissionUrl || '';
         return this._isValidSubmissionUrl(url);
+    }
+
+    get canSubmitOnline() {
+        return this.hasValidSubmissionUrl || this.requiresSubmissionUrl;
     }
 }
 

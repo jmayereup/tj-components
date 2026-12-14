@@ -612,10 +612,10 @@
 
 .tj-resubmit-modal-text-th {
   margin: 0;
-  font-size: 1em;
-  font-weight: 500;
-  color: var(--tj-text-main);
-  line-height: 1.45;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--tj-text-muted);
+  line-height: 1.4;
 }
 
 .tj-resubmit-modal-subtext {
@@ -638,7 +638,8 @@
 }
 
 .tj-resubmit-hint-th {
-  font-size: 0.95em;
+  font-size: 0.82em;
+  opacity: 0.82;
 }
 
 /* Final Report Container */
@@ -646,12 +647,20 @@
   background: var(--tj-bg-card);
   border: 1px solid var(--tj-border-main);
   border-radius: var(--tj-border-radius-lg);
-  padding: 2em;
+  padding: 1.5em;
   box-shadow: var(--tj-shadow-lg);
   display: flex;
   flex-direction: column;
-  gap: 1.5em;
+  align-items: center;
+  gap: 1.15em;
   text-align: center;
+  box-sizing: border-box;
+}
+
+.tj-report-title {
+  font-size: 1.45em;
+  margin: 0;
+  color: var(--tj-text-main);
 }
 
 /* Unified Submission Card & Verified Card on Final Report */
@@ -668,7 +677,40 @@
   flex-direction: column;
   gap: 0.75em;
   text-align: left;
-  margin-top: 1em;
+  margin-top: 0;
+}
+
+.tj-submission-card-prominent {
+  border: 2px solid var(--tj-primary-color);
+  background: linear-gradient(135deg, var(--tj-primary-light) 0%, var(--tj-bg-alt) 100%);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.14);
+}
+
+.tj-btn-submit-prominent {
+  width: 100%;
+  flex: 1;
+  padding: 0.85em 1.25em;
+  font-size: 1em;
+  font-weight: 700;
+}
+
+.tj-screenshot-info-card {
+  border-color: var(--tj-primary-border);
+  background: var(--tj-bg-alt);
+}
+
+.tj-screenshot-note {
+  font-size: 0.95em;
+  font-weight: 600;
+  color: var(--tj-text-main);
+  line-height: 1.45;
+}
+
+.tj-screenshot-hint {
+  margin: 0.25em 0 0 0;
+  font-size: 0.82em;
+  color: var(--tj-text-muted);
+  line-height: 1.4;
 }
 
 .tj-submission-header {
@@ -775,7 +817,7 @@
   flex-direction: column;
   gap: 0.75em;
   text-align: left;
-  margin-top: 1em;
+  margin-top: 0;
 }
 
 .tj-teacher-retest-header {
@@ -856,10 +898,12 @@
 }
 
 .tj-report-score-header {
+  width: 100%;
+  max-width: 600px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75em;
+  gap: 0.6em;
 }
 
 .tj-final-score-badge {
@@ -901,6 +945,33 @@
   font-size: 0.92em;
 }
 
+.tj-report-details-section {
+  width: 100%;
+  max-width: 600px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65em;
+  text-align: left;
+}
+
+.tj-report-section-label {
+  font-size: 0.82em;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tj-text-muted);
+}
+
+.tj-summary-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--tj-border-main);
+  border-radius: var(--tj-border-radius-md, 8px);
+  background: var(--tj-bg-card);
+  box-sizing: border-box;
+}
+
 .tj-summary-table {
   width: 100%;
   border-collapse: separate;
@@ -913,10 +984,21 @@
   background: var(--tj-bg-card);
 }
 
+.tj-summary-table-wrap .tj-summary-table {
+  margin-top: 0;
+  border: none;
+  border-radius: 0;
+}
+
 .tj-summary-table th, .tj-summary-table td {
   padding: 0.75em 1em;
   border-bottom: 1px solid var(--tj-border-main);
   text-align: left;
+}
+
+.tj-summary-table td:not(:first-child),
+.tj-summary-table th:not(:first-child) {
+  white-space: nowrap;
 }
 
 .tj-summary-table th {
@@ -1038,7 +1120,7 @@
   gap: 0.75em;
   width: 100%;
   max-width: 600px;
-  margin-top: 1em;
+  margin-top: 0;
 }
 
 .tj-btn-restart {
@@ -1062,6 +1144,31 @@
 .tj-btn-restart:hover {
   background: rgba(239, 68, 68, 0.16);
   border-color: #ef4444;
+}
+
+.tj-th-sub {
+  display: block;
+  font-size: 0.78em;
+  font-weight: 400;
+  opacity: 0.78;
+  line-height: 1.3;
+  margin-top: 0.15em;
+}
+
+.tj-btn-bilingual {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12em;
+  line-height: 1.25;
+}
+
+.tj-btn-bilingual .tj-th-sub {
+  font-size: 0.76em;
+  font-weight: 500;
+  opacity: 0.82;
+  margin-top: 0;
 }
 
 .tj-screenshot-banner {
@@ -1225,8 +1332,9 @@
 }
 
 .tj-submission-input {
+  width: 100%;
   flex: 1;
-  min-width: 200px;
+  min-width: 0;
   padding: 0.6em 0.85em;
   border: 1px solid var(--tj-border-main);
   border-radius: var(--tj-border-radius-sm);
@@ -1261,6 +1369,7 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4em;
   transition: all 0.2s ease;
 }
@@ -1722,4 +1831,81 @@
   background: var(--tj-bg-card);
   color: #60a5fa;
   border-color: #60a5fa;
+}
+
+@media (max-width: 600px) {
+  .tj-final-report {
+    padding: 1.1em 0.85em;
+    gap: 0.95em;
+    border-radius: var(--tj-border-radius-md);
+  }
+
+  .tj-report-title {
+    font-size: 1.25em;
+  }
+
+  .tj-final-score-badge {
+    font-size: 1.12em;
+    padding: 0.6em 1.15em;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .tj-report-student-summary {
+    font-size: 0.95em;
+    padding: 0.4em 0.85em;
+  }
+
+  .tj-submission-card {
+    padding: 1em;
+  }
+
+  .tj-submission-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 1.25em;
+  }
+
+  .tj-submission-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55em;
+  }
+
+  .tj-submission-actions .tj-btn,
+  .tj-submission-actions .tj-btn-screenshot {
+    width: 100%;
+  }
+
+  .tj-summary-table th,
+  .tj-summary-table td {
+    padding: 0.55em 0.65em;
+    font-size: 0.88em;
+  }
+
+  .tj-resubmit-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tj-resubmit-hint {
+    min-width: 0;
+  }
+
+  .tj-teacher-retest-card {
+    padding: 1em;
+  }
+
+  .tj-teacher-retest-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tj-teacher-retest-controls .tj-btn-restart {
+    width: 100%;
+  }
+
+  .tj-written-answers-section {
+    padding: 0.95em;
+  }
 }
