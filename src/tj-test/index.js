@@ -128,8 +128,9 @@ class TjTest extends HTMLElement {
 
     attributeChangedCallback(name, oldValue, newValue) {
         if (name === 'submission-url') {
-            this.submissionUrl = newValue || '';
+            this.submissionUrl = (newValue || '').trim();
         } else if (name === 'test-mode') {
+            if (oldValue === newValue) return;
             if (this.isConnected) {
                 this.updateTeacherHeaderButton();
                 if (this.testMode) {
@@ -2163,8 +2164,22 @@ class TjTest extends HTMLElement {
             };
 
             const rawSubmissionUrl = this.submissionUrl || resolveComponentParams(this).submissionUrl;
-            const submissionUrl = (rawSubmissionUrl || '').trim();
-            if (submissionUrl && !submissionUrl.includes('YOUR_GAS_URL') && !submissionUrl.includes('YOUR_SCRIPT_ID')) {
+            let submissionUrl = (rawSubmissionUrl || '').trim();
+
+            if (!this._isValidSubmissionUrl(submissionUrl) && typeof this.resolveSubmissionUrl === 'function') {
+                try {
+                    const resolvedUrl = await this.resolveSubmissionUrl();
+                    if (this._isValidSubmissionUrl(resolvedUrl)) {
+                        submissionUrl = resolvedUrl.trim();
+                        this.submissionUrl = submissionUrl;
+                        this.setAttribute('submission-url', submissionUrl);
+                    }
+                } catch (err) {
+                    console.error('Failed to resolve submission URL on demand:', err);
+                }
+            }
+
+            if (this._isValidSubmissionUrl(submissionUrl)) {
                 try {
                     const body = JSON.stringify(payload);
                     const fetchOptions = {
@@ -2190,6 +2205,19 @@ class TjTest extends HTMLElement {
                     }
                     return;
                 }
+            } else if (this.requiresSubmissionUrl) {
+                console.warn('Submission blocked: required teacher submission URL is unavailable.', payload);
+                this.isSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalBtnHtml;
+                }
+                if (msgElem) {
+                    msgElem.classList.remove('hidden');
+                    msgElem.style.color = 'var(--tj-error-color)';
+                    msgElem.textContent = '❌ Could not load the teacher submission URL. Please check your internet connection and tap Submit again, or take a screenshot.';
+                }
+                return;
             } else {
                 console.log(`[${this.testMode ? 'Test' : 'Practice'}] Score report logged via code (no submission URL):`, payload);
             }
@@ -2388,9 +2416,18 @@ class TjTest extends HTMLElement {
         this.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
+    _isValidSubmissionUrl(url) {
+        const trimmed = (url || '').trim();
+        return Boolean(trimmed) && !trimmed.includes('YOUR_GAS_URL') && !trimmed.includes('YOUR_SCRIPT_ID');
+    }
+
+    get requiresSubmissionUrl() {
+        return this.hasAttribute('require-submission-url') || typeof this.resolveSubmissionUrl === 'function';
+    }
+
     get hasValidSubmissionUrl() {
-        const url = (this.submissionUrl || '').trim();
-        return Boolean(url) && !url.includes('YOUR_GAS_URL') && !url.includes('YOUR_SCRIPT_ID');
+        const url = this.submissionUrl || resolveComponentParams(this).submissionUrl || '';
+        return this._isValidSubmissionUrl(url);
     }
 }
 
