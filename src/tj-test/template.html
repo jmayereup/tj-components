@@ -2,20 +2,40 @@
     <!-- Warning Banner for Tab Switches -->
     <div id="tabAwayBanner" class="tj-banner tj-banner-warning hidden"></div>
 
-    <!-- Start Test Lock Overlay (Test Mode) -->
+    <!-- Start Test / Student Info Overlay -->
     <div id="startLockOverlay" class="tj-overlay">
         <div class="tj-modal-card">
-            <div class="tj-modal-icon">🔒</div>
-            <h3 class="tj-h3">Test</h3>
-            <p>Please enter the Start Code provided by your teacher/instructor to begin the test.</p>
+            <div id="startOverlayIcon" class="tj-modal-icon">🔒</div>
+            <h3 id="startOverlayTitle" class="tj-h3">Test</h3>
+            <p id="startOverlayDesc">Enter your student information and the Start Code provided by your teacher to begin the test.</p>
             <div class="tj-form-group">
+                <label class="tj-form-label" for="startNicknameInput">Student Nickname *</label>
+                <input type="text" id="startNicknameInput" name="tj_test_nickname_no_autofill" class="tj-input"
+                    placeholder="e.g. Jake" autocomplete="one-time-code" data-lpignore="true"
+                    data-form-type="other">
+            </div>
+            <div class="tj-form-row tj-start-info-row">
+                <div class="tj-form-group" style="flex: 1;">
+                    <label class="tj-form-label" for="startStudentIdInput">Student ID *</label>
+                    <input type="text" id="startStudentIdInput" name="tj_test_id_no_autofill" class="tj-input"
+                        placeholder="e.g. 01" autocomplete="one-time-code" data-lpignore="true"
+                        data-form-type="other">
+                </div>
+                <div class="tj-form-group" style="flex: 1;">
+                    <label class="tj-form-label" for="startHomeroomInput">Homeroom</label>
+                    <input type="text" id="startHomeroomInput" name="tj_test_homeroom_no_autofill" class="tj-input"
+                        placeholder="e.g. 1/1" autocomplete="one-time-code" data-lpignore="true"
+                        data-form-type="other">
+                </div>
+            </div>
+            <div id="startCodeGroup" class="tj-form-group">
                 <label class="tj-form-label" for="startCodeInput">Start Code *</label>
                 <input type="text" id="startCodeInput" name="tj_test_code_no_autofill" class="tj-input"
                     placeholder="Start Code (e.g. 1234)" autocomplete="one-time-code" data-lpignore="true"
                     data-form-type="other">
             </div>
             <div id="startCodeError" class="tj-error-msg hidden">Invalid start code. Please check and try again.</div>
-            <button id="unlockStartBtn" class="tj-btn tj-btn-primary" style="width: 100%; margin-top: 1em;">Begin
+            <button id="unlockStartBtn" class="tj-btn tj-btn-primary" style="width: 100%; margin-top: 0.75em;" type="button">Begin
                 Test</button>
         </div>
     </div>

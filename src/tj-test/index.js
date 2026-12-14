@@ -133,13 +133,24 @@ class TjTest extends HTMLElement {
             if (oldValue === newValue) return;
             if (this.isConnected) {
                 this.updateTeacherHeaderButton();
+                this.setupSecurityListeners();
                 if (this.testMode) {
-                    this.testUnlocked = false;
-                    this.lockStartOverlay();
-                    this.setupSecurityListeners();
+                    if (!this.testCompleted) {
+                        this.testUnlocked = false;
+                        this.lockStartOverlay();
+                    }
                 } else {
-                    this.setupSecurityListeners();
-                    this.unlockAllSecurityOverlays();
+                    if (!this.testCompleted && (!this.testUnlocked || !this.hasRequiredStudentInfo())) {
+                        this.isVisibilityLocked = false;
+                        this._clearPendingBlurLock();
+                        const teacherOverlay = this.shadowRoot ? this.shadowRoot.getElementById('teacherLockOverlay') : null;
+                        const authModal = this.shadowRoot ? this.shadowRoot.getElementById('teacherAuthModal') : null;
+                        if (teacherOverlay) teacherOverlay.classList.remove('active');
+                        if (authModal) authModal.classList.remove('active');
+                        this.lockStartOverlay();
+                    } else {
+                        this.unlockAllSecurityOverlays();
+                    }
                 }
             }
         } else if (name === 'tts' || name === 'enable-tts') {
@@ -173,13 +184,14 @@ class TjTest extends HTMLElement {
         this.activeSectionIndex = 0;
         this.testCompleted = false;
         this.tabAwayCount = 0;
-        this.testUnlocked = true;
         this.isVisibilityLocked = false;
         this._clearPendingBlurLock();
         this.userAnswers = {};
         if (!preserveStudentInfo) {
             this.studentInfo = { nickname: '', studentId: '', homeroom: '' };
         }
+        const canSkipStart = preserveStudentInfo && this.hasRequiredStudentInfo();
+        this.testUnlocked = canSkipStart;
         this.completedTimestamp = null;
         this._isEditingStudentInfo = false;
         this._isEvaluatingSection = false;
@@ -216,7 +228,11 @@ class TjTest extends HTMLElement {
         if (resubmitModal) resubmitModal.classList.remove('active');
 
         const startOverlay = this.shadowRoot.getElementById('startLockOverlay');
-        if (startOverlay) startOverlay.classList.remove('active');
+        if (canSkipStart) {
+            if (startOverlay) startOverlay.classList.remove('active');
+        } else {
+            this.lockStartOverlay();
+        }
 
         const teacherCodeInput = this.shadowRoot.getElementById('teacherCodeInput');
         if (teacherCodeInput) teacherCodeInput.value = '';
@@ -339,13 +355,8 @@ class TjTest extends HTMLElement {
                 this.restoreState(savedState);
             } else {
                 this.renderTestUI();
-                if (this.testMode) {
-                    this.testUnlocked = false;
-                    this.lockStartOverlay();
-                } else {
-                    this.testUnlocked = true;
-                    this.unlockAllSecurityOverlays();
-                }
+                this.testUnlocked = false;
+                this.lockStartOverlay();
             }
             this.updateTeacherHeaderButton();
         });
@@ -437,8 +448,38 @@ class TjTest extends HTMLElement {
         }
     }
 
+    hasRequiredStudentInfo() {
+        return Boolean((this.studentInfo?.nickname || '').trim() && (this.studentInfo?.studentId || '').trim());
+    }
+
+    _syncStartOverlayUI() {
+        if (!this.shadowRoot) return;
+        const iconElem = this.shadowRoot.getElementById('startOverlayIcon');
+        const titleElem = this.shadowRoot.getElementById('startOverlayTitle');
+        const descElem = this.shadowRoot.getElementById('startOverlayDesc');
+        const codeGroup = this.shadowRoot.getElementById('startCodeGroup');
+        const unlockBtn = this.shadowRoot.getElementById('unlockStartBtn');
+        const nicknameInput = this.shadowRoot.getElementById('startNicknameInput');
+        const studentIdInput = this.shadowRoot.getElementById('startStudentIdInput');
+        const homeroomInput = this.shadowRoot.getElementById('startHomeroomInput');
+
+        if (iconElem) iconElem.textContent = this.testMode ? '🔒' : '📝';
+        if (titleElem) titleElem.textContent = this.activityTitle || 'Test';
+        if (descElem) {
+            descElem.textContent = this.testMode
+                ? 'Enter your student information and the Start Code provided by your teacher to begin the test.'
+                : 'Enter your student information to begin.';
+        }
+        if (codeGroup) codeGroup.classList.toggle('hidden', !this.testMode);
+        if (unlockBtn) unlockBtn.textContent = this.testMode ? 'Begin Test' : 'Begin';
+
+        if (nicknameInput) nicknameInput.value = this.studentInfo?.nickname || '';
+        if (studentIdInput) studentIdInput.value = this.studentInfo?.studentId || '';
+        if (homeroomInput) homeroomInput.value = this.studentInfo?.homeroom || '';
+    }
+
     updateSecurityState() {
-        if (this.testMode && !this.testUnlocked) {
+        if (!this.testCompleted && (!this.testUnlocked || !this.hasRequiredStudentInfo())) {
             this.lockStartOverlay();
         } else {
             this.unlockAllSecurityOverlays();
@@ -446,6 +487,9 @@ class TjTest extends HTMLElement {
     }
 
     lockStartOverlay() {
+        this._syncStartOverlayUI();
+        const errorMsg = this.shadowRoot.getElementById('startCodeError');
+        if (errorMsg) errorMsg.classList.add('hidden');
         const overlay = this.shadowRoot.getElementById('startLockOverlay');
         if (overlay) overlay.classList.add('active');
     }
@@ -840,38 +884,66 @@ class TjTest extends HTMLElement {
 
         // Unlock Start button
         const unlockStartBtn = shadow.getElementById('unlockStartBtn');
+        const startNicknameInput = shadow.getElementById('startNicknameInput');
+        const startStudentIdInput = shadow.getElementById('startStudentIdInput');
+        const startHomeroomInput = shadow.getElementById('startHomeroomInput');
         const startCodeInput = shadow.getElementById('startCodeInput');
 
         if (unlockStartBtn) {
             const handleStartUnlock = () => {
-                const val = startCodeInput ? startCodeInput.value.trim() : '';
-                const cleanVal = val.toLowerCase();
-                const matchesStart = cleanVal === (this.startCode || '').trim().toLowerCase();
-                const matchesTeacher = cleanVal === (this.teacherCode || '').trim().toLowerCase();
+                const nickname = startNicknameInput ? startNicknameInput.value.trim() : '';
+                const studentId = startStudentIdInput ? startStudentIdInput.value.trim() : '';
+                const homeroom = startHomeroomInput ? startHomeroomInput.value.trim() : '';
                 const errorMsg = shadow.getElementById('startCodeError');
 
-                if (matchesStart || matchesTeacher) {
-                    this.testUnlocked = true;
-                    if (errorMsg) errorMsg.classList.add('hidden');
-                    shadow.getElementById('startLockOverlay').classList.remove('active');
-                    this.renderTestUI();
-                    this.saveStateToLocalStorage();
-                } else {
+                if (!nickname || !studentId) {
                     if (errorMsg) {
-                        errorMsg.textContent = 'Invalid start code. Please check and try again.';
+                        errorMsg.textContent = '⚠️ Student Nickname and Student ID are required to begin.';
                         errorMsg.classList.remove('hidden');
                     }
+                    if (!nickname && startNicknameInput) {
+                        startNicknameInput.focus();
+                    } else if (!studentId && startStudentIdInput) {
+                        startStudentIdInput.focus();
+                    }
+                    return;
                 }
+
+                if (this.testMode) {
+                    const val = startCodeInput ? startCodeInput.value.trim() : '';
+                    const cleanVal = val.toLowerCase();
+                    const matchesStart = cleanVal === (this.startCode || '').trim().toLowerCase();
+                    const matchesTeacher = cleanVal === (this.teacherCode || '').trim().toLowerCase();
+
+                    if (!matchesStart && !matchesTeacher) {
+                        if (errorMsg) {
+                            errorMsg.textContent = 'Invalid start code. Please check and try again.';
+                            errorMsg.classList.remove('hidden');
+                        }
+                        if (startCodeInput) startCodeInput.focus();
+                        return;
+                    }
+                }
+
+                this.studentInfo = { nickname, studentId, homeroom };
+                this.testUnlocked = true;
+                if (startCodeInput) startCodeInput.value = '';
+                if (errorMsg) errorMsg.classList.add('hidden');
+                shadow.getElementById('startLockOverlay').classList.remove('active');
+                this.renderTestUI();
+                this.saveStateToLocalStorage();
             };
             unlockStartBtn.onclick = handleStartUnlock;
-            if (startCodeInput) {
-                startCodeInput.onkeydown = (e) => {
-                    if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleStartUnlock();
-                    }
-                };
-            }
+            [startNicknameInput, startStudentIdInput, startHomeroomInput, startCodeInput].forEach((input) => {
+                if (input) {
+                    input.onkeydown = (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleStartUnlock();
+                        }
+                    };
+                }
+            });
         }
 
         // Unlock Teacher button & Reset/Re-Test button on Lockout Overlay
@@ -2379,7 +2451,7 @@ class TjTest extends HTMLElement {
         this._lastEnteredSubmitCode = saved.lastEnteredSubmitCode || '';
 
         if (this.testMode && !this.testCompleted) {
-            if (this.testUnlocked) {
+            if (this.testUnlocked && this.hasRequiredStudentInfo()) {
                 if (!this.isVisibilityLocked) {
                     this.tabAwayCount++;
                 }
@@ -2387,6 +2459,7 @@ class TjTest extends HTMLElement {
                 this.lockTeacherOverlay();
                 this.saveStateToLocalStorage();
             } else {
+                this.testUnlocked = false;
                 this.lockStartOverlay();
             }
         } else {
@@ -2450,17 +2523,19 @@ class TjTest extends HTMLElement {
         if (modalTeacherCodeError) modalTeacherCodeError.classList.add('hidden');
 
         // Reset input fields in startLockOverlay
+        const startNicknameInput = this.shadowRoot.getElementById('startNicknameInput');
+        const startStudentIdInput = this.shadowRoot.getElementById('startStudentIdInput');
+        const startHomeroomInput = this.shadowRoot.getElementById('startHomeroomInput');
         const startCodeInput = this.shadowRoot.getElementById('startCodeInput');
         const startCodeError = this.shadowRoot.getElementById('startCodeError');
+        if (startNicknameInput) startNicknameInput.value = '';
+        if (startStudentIdInput) startStudentIdInput.value = '';
+        if (startHomeroomInput) startHomeroomInput.value = '';
         if (startCodeInput) startCodeInput.value = '';
         if (startCodeError) startCodeError.classList.add('hidden');
 
         this.updateTabAwayBanner();
-        if (this.testMode) {
-            this.lockStartOverlay();
-        } else {
-            this.updateSecurityState();
-        }
+        this.lockStartOverlay();
         this.renderTestUI();
         this.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

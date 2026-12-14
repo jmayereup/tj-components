@@ -542,6 +542,23 @@
   box-sizing: border-box;
 }
 
+#startLockOverlay {
+  padding: 1em;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+#startLockOverlay .tj-modal-card {
+  max-height: calc(100dvh - 2em);
+  overflow-y: auto;
+  margin: auto;
+  gap: 0.75em;
+}
+
+.tj-start-info-row {
+  gap: 0.65em;
+}
+
 .tj-result-icon {
   font-size: 3em;
   line-height: 1;
