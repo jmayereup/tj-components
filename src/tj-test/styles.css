@@ -52,47 +52,39 @@
 /* Section Stepper Pills */
 .tj-section-stepper {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5em;
-  overflow-x: auto;
-  padding: 0.25em 0.25em 0.5em 0.25em;
-  scroll-behavior: smooth;
-  scrollbar-width: thin;
-  scrollbar-color: var(--tj-border-main) transparent;
-  -webkit-overflow-scrolling: touch;
-}
-
-.tj-section-stepper::-webkit-scrollbar {
-  height: 4px;
-}
-
-.tj-section-stepper::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.tj-section-stepper::-webkit-scrollbar-thumb {
-  background: var(--tj-border-main);
-  border-radius: 4px;
+  padding: 0.25em 0;
 }
 
 .tj-stepper-item {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5em;
   padding: 0.45em 0.9em;
   border-radius: var(--tj-border-radius-full);
+  font-family: inherit;
   font-size: 0.88em;
   font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  max-width: 100%;
   border: 1px solid var(--tj-border-main);
   background: var(--tj-bg-alt);
   color: var(--tj-text-muted);
-  white-space: nowrap;
+  white-space: normal;
   transition: var(--tj-transition-fast);
   user-select: none;
-  flex-shrink: 0;
+  cursor: pointer;
 }
 
-.tj-stepper-item:hover:not(.locked):not(.active) {
+.tj-stepper-item:focus-visible {
+  outline: 2px solid var(--tj-primary-color);
+  outline-offset: 2px;
+}
+
+.tj-stepper-item:hover:not(.locked):not(:disabled):not(.active) {
   border-color: var(--tj-primary-border);
   color: var(--tj-primary-color);
   background: var(--tj-primary-light);
@@ -104,21 +96,23 @@
   border-color: var(--tj-success-border);
 }
 
-.tj-stepper-item.active {
-  background: var(--tj-primary-color);
-  color: #ffffff;
-  border-color: var(--tj-primary-hover);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
-  font-weight: 700;
-}
-
 .tj-stepper-item.failed {
   background: var(--tj-error-light);
   color: var(--tj-error-color);
   border-color: var(--tj-error-border);
 }
 
-.tj-stepper-item.locked {
+.tj-stepper-item.active {
+  background: var(--tj-primary-color);
+  color: #ffffff;
+  border-color: var(--tj-primary-hover);
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  font-weight: 700;
+  cursor: default;
+}
+
+.tj-stepper-item.locked,
+.tj-stepper-item:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -137,11 +131,6 @@
   line-height: 1;
 }
 
-.tj-stepper-item.active .tj-stepper-icon {
-  background: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-}
-
 .tj-stepper-item.passed .tj-stepper-icon {
   background: rgba(34, 197, 94, 0.2);
   color: var(--tj-success-color);
@@ -150,6 +139,11 @@
 .tj-stepper-item.failed .tj-stepper-icon {
   background: rgba(239, 68, 68, 0.2);
   color: var(--tj-error-color);
+}
+
+.tj-stepper-item.active .tj-stepper-icon {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
 }
 
 /* Section Cards & Main Content */
@@ -1415,6 +1409,12 @@
     border-color: rgba(248, 113, 113, 0.3);
   }
 
+  .tj-stepper-item.active {
+    background: var(--tj-primary-color);
+    color: #ffffff;
+    border-color: var(--tj-primary-hover);
+  }
+
   .tj-stepper-icon {
     background: rgba(255, 255, 255, 0.1);
     color: var(--tj-text-muted);
@@ -1428,6 +1428,11 @@
   .tj-stepper-item.failed .tj-stepper-icon {
     background: rgba(248, 113, 113, 0.25);
     color: #f87171;
+  }
+
+  .tj-stepper-item.active .tj-stepper-icon {
+    background: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
   }
 
   .tj-passage-box {
@@ -1619,6 +1624,12 @@
   border-color: rgba(248, 113, 113, 0.3);
 }
 
+:host(.dark) .tj-stepper-item.active, :host([theme="dark"]) .tj-stepper-item.active, :host([data-theme="dark"]) .tj-stepper-item.active {
+  background: var(--tj-primary-color);
+  color: #ffffff;
+  border-color: var(--tj-primary-hover);
+}
+
 :host(.dark) .tj-stepper-icon, :host([theme="dark"]) .tj-stepper-icon, :host([data-theme="dark"]) .tj-stepper-icon {
   background: rgba(255, 255, 255, 0.1);
   color: var(--tj-text-muted);
@@ -1632,6 +1643,11 @@
 :host(.dark) .tj-stepper-item.failed .tj-stepper-icon, :host([theme="dark"]) .tj-stepper-item.failed .tj-stepper-icon, :host([data-theme="dark"]) .tj-stepper-item.failed .tj-stepper-icon {
   background: rgba(248, 113, 113, 0.25);
   color: #f87171;
+}
+
+:host(.dark) .tj-stepper-item.active .tj-stepper-icon, :host([theme="dark"]) .tj-stepper-item.active .tj-stepper-icon, :host([data-theme="dark"]) .tj-stepper-item.active .tj-stepper-icon {
+  background: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
 }
 
 :host(.dark) .tj-passage-box, :host([theme="dark"]) .tj-passage-box, :host([data-theme="dark"]) .tj-passage-box {

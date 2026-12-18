@@ -6,7 +6,27 @@ import { getBestVoice, shouldShowAudioControls, getAndroidIntentLink } from '../
 
 class TjTest extends HTMLElement {
     static get observedAttributes() {
-        return ['submission-url', 'test-mode', 'start-code', 'teacher-code', 'submit-code', 'tts', 'enable-tts', 'pass-threshold'];
+        return ['submission-url', 'submission_url', 'require-submission-url', 'test-mode', 'start-code', 'teacher-code', 'submit-code', 'tts', 'enable-tts', 'pass-threshold'];
+    }
+
+    get submissionUrl() {
+        return this._submissionUrl || '';
+    }
+
+    set submissionUrl(value) {
+        const next = (value || '').trim();
+        if (this._submissionUrl === next) return;
+        this._submissionUrl = next;
+        this._syncFinalReportSubmissionUI();
+    }
+
+    get resolveSubmissionUrl() {
+        return this._resolveSubmissionUrl || null;
+    }
+
+    set resolveSubmissionUrl(fn) {
+        this._resolveSubmissionUrl = typeof fn === 'function' ? fn : null;
+        this._syncFinalReportSubmissionUI();
     }
 
     get testMode() {
@@ -108,7 +128,8 @@ class TjTest extends HTMLElement {
         this.testCompleted = false;
         this.selectedVoiceName = null;
         this.currentAudioPlayer = null;
-        this.submissionUrl = '';
+        this._submissionUrl = '';
+        this._resolveSubmissionUrl = null;
         this.isSubmitting = false;
         this.hasSubmitted = false;
         this._submittedViaScreenshot = false;
@@ -126,16 +147,29 @@ class TjTest extends HTMLElement {
         this._securityListenersAttached = false;
     }
 
-    attributeChangedCallback(name, oldValue, newValue) {
-        if (name === 'submission-url') {
-            this.submissionUrl = (newValue || '').trim();
-            if (this.isConnected && this.testCompleted && !this.hasSubmitted) {
-                const reportContainer = this.shadowRoot ? this.shadowRoot.getElementById('finalReportContainer') : null;
-                const hasSubmitBtn = reportContainer ? reportContainer.querySelector('#submitResultsBtn') : null;
-                if (Boolean(hasSubmitBtn) !== this.canSubmitOnline) {
-                    this.renderFinalReport();
-                }
+    _upgradeProperty(prop) {
+        if (Object.prototype.hasOwnProperty.call(this, prop)) {
+            const value = this[prop];
+            delete this[prop];
+            this[prop] = value;
+        }
+    }
+
+    _syncFinalReportSubmissionUI() {
+        if (this.isConnected && this.testCompleted && !this.hasSubmitted) {
+            const reportContainer = this.shadowRoot ? this.shadowRoot.getElementById('finalReportContainer') : null;
+            const hasSubmitBtn = reportContainer ? reportContainer.querySelector('#submitResultsBtn') : null;
+            if (Boolean(hasSubmitBtn) !== this.canSubmitOnline) {
+                this.renderFinalReport();
             }
+        }
+    }
+
+    attributeChangedCallback(name, oldValue, newValue) {
+        if (name === 'submission-url' || name === 'submission_url') {
+            this.submissionUrl = (newValue || '').trim();
+        } else if (name === 'require-submission-url') {
+            this._syncFinalReportSubmissionUI();
         } else if (name === 'test-mode') {
             if (oldValue === newValue) return;
             if (this.isConnected) {
@@ -312,10 +346,16 @@ class TjTest extends HTMLElement {
         window.addEventListener('blur', this._blurHandler);
         window.addEventListener('focus', this._focusHandler);
 
+        this._upgradeProperty('submissionUrl');
+        this._upgradeProperty('resolveSubmissionUrl');
+
         requestAnimationFrame(async () => {
             const resolved = resolveComponentParams(this);
-            // Resolve submission-url property explicitly or fall back to resolved default
-            this.submissionUrl = this.getAttribute('submission-url') || this.getAttribute('submission_url') || resolved.submissionUrl || '';
+            // Resolve submission-url attribute or fall back to resolved default without wiping pre-set JS property
+            const attrUrl = (this.getAttribute('submission-url') || this.getAttribute('submission_url') || resolved.submissionUrl || '').trim();
+            if (attrUrl) {
+                this._submissionUrl = attrUrl;
+            }
 
             // Load content from config property, config attribute, url, script tag, or inner text
             if (this.config) {
@@ -559,6 +599,13 @@ class TjTest extends HTMLElement {
             this.activityTitle = data.title;
             const titleElem = this.shadowRoot.getElementById('testTitle');
             if (titleElem) titleElem.textContent = this.activityTitle;
+        }
+
+        if (!this._isValidSubmissionUrl(this._submissionUrl)) {
+            const jsonSubUrl = (data.submissionUrl || data['submission-url'] || data['submission_url'] || '').trim();
+            if (this._isValidSubmissionUrl(jsonSubUrl)) {
+                this._submissionUrl = jsonSubUrl;
+            }
         }
 
         const globalPassThreshold = data.passThreshold || data.pass_threshold || data.pass || this.defaultPassThreshold;
@@ -916,6 +963,7 @@ class TjTest extends HTMLElement {
                     return;
                 }
 
+                let verifiedStudentCode = '';
                 if (this.testMode) {
                     const val = startCodeInput ? startCodeInput.value.trim() : '';
                     const cleanVal = val.toLowerCase();
@@ -930,10 +978,17 @@ class TjTest extends HTMLElement {
                         if (startCodeInput) startCodeInput.focus();
                         return;
                     }
+
+                    if (matchesStart) {
+                        verifiedStudentCode = val;
+                    }
                 }
 
                 this.studentInfo = { nickname, studentId, homeroom };
                 this.testUnlocked = true;
+                if (verifiedStudentCode) {
+                    this._lastEnteredSubmitCode = verifiedStudentCode;
+                }
                 if (startCodeInput) startCodeInput.value = '';
                 if (errorMsg) errorMsg.classList.add('hidden');
                 shadow.getElementById('startLockOverlay').classList.remove('active');
@@ -1184,10 +1239,12 @@ class TjTest extends HTMLElement {
         }
 
         this.sections.forEach((sec, idx) => {
-            const item = document.createElement('div');
+            const item = document.createElement('button');
+            item.type = 'button';
             item.className = 'tj-stepper-item';
 
             const res = this.sectionResults[idx];
+            const isActive = !this.testCompleted && idx === this.activeSectionIndex;
             let icon = `<span class="tj-stepper-icon">${idx + 1}</span>`;
             const isUnlocked = !this.testMode || idx === 0 || (this.sectionResults[idx - 1] && this.sectionResults[idx - 1].passed) || res.completed;
 
@@ -1199,16 +1256,21 @@ class TjTest extends HTMLElement {
                     item.classList.add('failed');
                     icon = `<span class="tj-stepper-icon">✖</span>`;
                 }
-            } else if (idx === this.activeSectionIndex) {
+            }
+
+            if (isActive) {
                 item.classList.add('active');
-                icon = `<span class="tj-stepper-icon">${idx + 1}</span>`;
+                item.setAttribute('aria-current', 'step');
             } else if (!isUnlocked) {
                 item.classList.add('locked');
+                item.disabled = true;
+                item.title = 'Locked — complete previous section first';
                 icon = `<span class="tj-stepper-icon">🔒</span>`;
             }
 
-            if (isUnlocked && idx !== this.activeSectionIndex) {
-                item.style.cursor = 'pointer';
+            const canJump = isUnlocked && (idx !== this.activeSectionIndex || (this.testCompleted && !this.testMode));
+            if (canJump) {
+                item.title = `Go to ${sec.title}`;
                 item.addEventListener('click', () => {
                     if (window.speechSynthesis) {
                         window.speechSynthesis.cancel();
@@ -1813,6 +1875,7 @@ class TjTest extends HTMLElement {
     }
 
     renderFinalReport() {
+        this.renderSectionStepper();
         const reportContainer = this.shadowRoot.getElementById('finalReportContainer');
         const mainContainer = this.shadowRoot.getElementById('activeSectionContainer');
         if (!reportContainer) return;
@@ -1947,6 +2010,15 @@ class TjTest extends HTMLElement {
                 </div>
             `;
         } else {
+            const lastCode = (this._lastEnteredSubmitCode || '').trim();
+            const lastCodeLower = lastCode.toLowerCase();
+            const matchesStudentCode = Boolean(
+                lastCode && (
+                    lastCodeLower === (this.startCode || '').trim().toLowerCase() ||
+                    lastCodeLower === (this.submitCode || '').trim().toLowerCase()
+                )
+            );
+            const prefillSubmitCode = matchesStudentCode ? lastCode : '';
             submissionCardHTML = `
                 <div class="tj-submission-card tj-submission-card-prominent">
                     <div class="tj-submission-header">
@@ -1962,7 +2034,7 @@ class TjTest extends HTMLElement {
                     </div>
                     <div class="tj-form-group">
                         <label class="tj-form-label" for="submitTeacherCodeInput">Submit Code (same as Start Code, if provided)</label>
-                        <input type="text" id="submitTeacherCodeInput" class="tj-submission-input" placeholder="Enter Submit Code (e.g. 1234)" autocomplete="one-time-code" data-lpignore="true">
+                        <input type="text" id="submitTeacherCodeInput" class="tj-submission-input" value="${this.escapeHtml(prefillSubmitCode)}" placeholder="Enter Submit Code (e.g. 1234)" autocomplete="one-time-code" data-lpignore="true">
                     </div>
                     <div class="tj-submission-actions">
                         <button id="submitResultsBtn" class="tj-btn tj-btn-primary tj-btn-submit-prominent tj-btn-bilingual" type="button">
