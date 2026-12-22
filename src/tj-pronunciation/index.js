@@ -35,6 +35,11 @@ class TjPronunciation extends HTMLElement {
     this.lrState = new Map(); // Track listen/record/playback state per activity
     this.selectedVoiceName = localStorage.getItem("tj-pronunciation-voice");
     this.isPlaying = false;
+    this.audioMap = {};
+    this._sharedAudio = null;
+    this._activeAudioCleanup = null;
+    this._playSessionId = 0;
+    this._preloadedUrls = new Set();
     this.submissionUrl = '';
     this.studentInfo = { nickname: '', number: '', homeroom: '' };
     this.isSubmitting = false;
@@ -46,6 +51,84 @@ class TjPronunciation extends HTMLElement {
     // Listen for voice loading
     if (this.synth) {
       this.synth.onvoiceschanged = () => this._updateVoiceList();
+    }
+  }
+
+  disconnectedCallback() {
+    this._stopPlayback();
+  }
+
+  _normalizeAudioKey(text) {
+    return String(text || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  _getAudioUrl(text, explicitUrl = '') {
+    if (explicitUrl && String(explicitUrl).trim()) return String(explicitUrl).trim();
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return '';
+    return this.audioMap[this._normalizeAudioKey(trimmed)] || this.audioMap[trimmed] || '';
+  }
+
+  _hasAnyMp3() {
+    return Object.keys(this.audioMap || {}).length > 0;
+  }
+
+  _getSharedAudio() {
+    if (!this._sharedAudio) {
+      this._sharedAudio = new Audio();
+      this._sharedAudio.preload = 'auto';
+      try {
+        this._sharedAudio.playsInline = true;
+      } catch {
+        // Ignore on older browsers
+      }
+    }
+    return this._sharedAudio;
+  }
+
+  _stopPlayback() {
+    this._playSessionId += 1;
+    if (this._activeAudioCleanup) {
+      this._activeAudioCleanup();
+      this._activeAudioCleanup = null;
+    }
+    if (this._sharedAudio) {
+      try {
+        this._sharedAudio.pause();
+      } catch {
+        // Ignore pause errors
+      }
+    }
+    if (this.synth) {
+      try {
+        if (this.synth.speaking || this.synth.pending) {
+          this.synth.cancel();
+        }
+      } catch {
+        // Ignore cancel errors
+      }
+    }
+    this.isPlaying = false;
+    if (this.shadowRoot) {
+      this.shadowRoot.querySelectorAll('.play-audio-btn.playing').forEach((btn) => {
+        btn.classList.remove('playing');
+      });
+    }
+  }
+
+  _preloadActivityAudio(urls) {
+    const unique = Array.from(new Set(urls.filter(Boolean))).slice(0, 12);
+    for (const url of unique) {
+      if (this._preloadedUrls.has(url)) continue;
+      this._preloadedUrls.add(url);
+      try {
+        const audio = new Audio();
+        audio.preload = 'auto';
+        audio.src = url;
+        audio.load();
+      } catch {
+        // Ignore preload errors
+      }
     }
   }
 
@@ -109,6 +192,25 @@ class TjPronunciation extends HTMLElement {
       this.language = data.language;
     }
 
+    this.audioMap = {};
+    if (data.audioMap && typeof data.audioMap === "object") {
+      Object.entries(data.audioMap).forEach(([k, v]) => {
+        if (typeof v === "string" && v.trim()) {
+          this.audioMap[this._normalizeAudioKey(k)] = v.trim();
+        }
+      });
+    }
+    if (Array.isArray(data.activities)) {
+      data.activities.forEach((act) => {
+        if (!act || typeof act !== "object" || !act.audioUrl) return;
+        if (act.type === "listen_record" && act.targetText) {
+          this.audioMap[this._normalizeAudioKey(act.targetText)] = act.audioUrl;
+        } else if (act.type === "scramble" && act.audioText) {
+          this.audioMap[this._normalizeAudioKey(act.audioText)] = act.audioUrl;
+        }
+      });
+    }
+
     const template = document.createElement("template");
     template.innerHTML = `<style>${sharedStyles}</style><style>${stylesText}</style>${templateHtml}`;
 
@@ -138,13 +240,20 @@ class TjPronunciation extends HTMLElement {
     // Reset voice list after render in case overlay is opened
     this._updateVoiceList();
 
+    // Preload MP3 clips if provided
+    if (this._hasAnyMp3()) {
+      this._preloadActivityAudio(Object.values(this.audioMap));
+    }
+
     // Check if audio controls should be shown (in-app browser check)
     if (!this._shouldShowAudioControls()) {
       const voiceBtn = this.shadowRoot.getElementById("voice-btn");
       if (voiceBtn) voiceBtn.style.display = "none";
-      const speedControl = this.shadowRoot.querySelector(".tj-speed-control");
-      if (speedControl) speedControl.style.display = "none";
-      this.checkBrowserSupport();
+      if (!this._hasAnyMp3()) {
+        const speedControl = this.shadowRoot.querySelector(".tj-speed-control");
+        if (speedControl) speedControl.style.display = "none";
+        this.checkBrowserSupport();
+      }
     }
   }
 
@@ -213,7 +322,7 @@ class TjPronunciation extends HTMLElement {
                     <div class="lr-controls">
                         <div class="lr-control-group">
                             <span class="lr-label">Listen</span>
-                            <button class="tj-icon-btn play-audio-btn" data-action="play" data-index="${index}" data-text="${activity.targetText.replace(/"/g, "&quot;")}">
+                            <button class="tj-icon-btn play-audio-btn" data-action="play" data-index="${index}" data-text="${activity.targetText.replace(/"/g, "&quot;")}" data-audio-url="${(activity.audioUrl || "").replace(/"/g, "&quot;")}">
                                 ${icons.play}
                             </button>
                         </div>
@@ -292,7 +401,7 @@ class TjPronunciation extends HTMLElement {
                     <span style="display:inline-block; margin-right: 0.5rem;">🧩</span> Dictation Scramble
                 </div>
                 <div class="scramble-container">
-                    <button class="tj-icon-btn play-audio-btn" data-action="play" data-text="${activity.audioText.replace(/"/g, "&quot;")}">
+                    <button class="tj-icon-btn play-audio-btn" data-action="play" data-text="${activity.audioText.replace(/"/g, "&quot;")}" data-audio-url="${(activity.audioUrl || "").replace(/"/g, "&quot;")}">
                         ${icons.play}
                     </button>
 
@@ -390,11 +499,12 @@ class TjPronunciation extends HTMLElement {
           const button = e.target.closest("button");
           const text = button.dataset.text;
           const index = button.dataset.index;
-            this.playTTS(text, button).then(() => {
+          const audioUrl = button.dataset.audioUrl || "";
+            this.playTTS(text, button, audioUrl).then(() => {
                 if (index !== undefined) {
                     const recordBtn = this.shadowRoot.querySelector(`button[data-action="record"][data-index="${index}"]`);
-                    // Only enable record button if we're not in a limited browser environments that block getUserMedia
-                    if (recordBtn && this._shouldShowAudioControls()) {
+                    const canRecord = this._shouldShowAudioControls() || Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
+                    if (recordBtn && canRecord) {
                         recordBtn.disabled = false;
                         recordBtn.style.opacity = "1";
                         recordBtn.style.cursor = "pointer";
@@ -942,62 +1052,180 @@ class TjPronunciation extends HTMLElement {
       }
   }
 
-  playTTS(text, button) {
-    if (!this.synth || !this._shouldShowAudioControls()) return Promise.resolve();
+  playTTS(text, button, explicitAudioUrl = "") {
+    const mp3Url = this._getAudioUrl(text, explicitAudioUrl);
+    if (mp3Url) {
+      return this._playMp3Audio(mp3Url, text, button);
+    }
+    return this._playWebSpeech(text, button);
+  }
 
-    return new Promise((resolve, reject) => {
-      this.synth.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = this.language;
-      utterance.rate = this.playbackSpeed; // Adjustable slower/normal speed for better pronunciation clarity
+  _playMp3Audio(mp3Url, text, button) {
+    this._stopPlayback();
+    const sessionId = ++this._playSessionId;
+    const audio = this._getSharedAudio();
 
-      // Try to find selected voice or best fallback
-      const voices = this.synth.getVoices();
-      let voice = voices.find((v) => v.name === this.selectedVoiceName);
-      if (!voice) {
-        voice = this._getBestVoice(this.language);
-      }
-      if (voice) utterance.voice = voice;
-
+    return new Promise((resolve) => {
       let resolved = false;
-      const done = () => {
-        if (resolved) return;
-        resolved = true;
-        clearTimeout(watchdog);
-        button.classList.remove("playing");
-        this.isPlaying = false;
-        resolve();
-      };
+      let watchdog = null;
 
-      utterance.onstart = () => {
-        button.classList.add("playing");
-        this.isPlaying = true;
-      };
-
-      utterance.onend = () => done();
-
-      utterance.onerror = (e) => {
-        if (resolved) return;
-        resolved = true;
-        clearTimeout(watchdog);
-        button.classList.remove("playing");
-        this.isPlaying = false;
-        // On iOS, 'interrupted' errors are common and non-fatal — treat as done
-        if (e.error === 'interrupted' || e.error === 'canceled') {
-          resolve();
-        } else {
-          reject(e);
+      const detach = () => {
+        audio.removeEventListener("ended", handleEnded);
+        audio.removeEventListener("error", handleError);
+        if (watchdog) {
+          clearTimeout(watchdog);
+          watchdog = null;
         }
       };
 
-      // iOS Safari often never fires onend. Use a watchdog that estimates
-      // duration from text length + a generous buffer, then resolves anyway.
-      const estimatedMs = Math.max(3000, text.length * 120);
-      const watchdog = isIOS()
-        ? setTimeout(() => done(), estimatedMs)
-        : setTimeout(() => done(), estimatedMs + 5000);
+      const finish = () => {
+        if (resolved) return;
+        resolved = true;
+        detach();
+        if (this._activeAudioCleanup === detach) {
+          this._activeAudioCleanup = null;
+        }
+        if (this._playSessionId === sessionId) {
+          button?.classList.remove("playing");
+          this.isPlaying = false;
+        }
+        resolve();
+      };
 
-      this.synth.speak(utterance);
+      const fallback = () => {
+        if (resolved) return;
+        resolved = true;
+        detach();
+        if (this._activeAudioCleanup === detach) {
+          this._activeAudioCleanup = null;
+        }
+        if (this._playSessionId !== sessionId) {
+          resolve();
+          return;
+        }
+        button?.classList.remove("playing");
+        this.isPlaying = false;
+        if (this.synth && this._shouldShowAudioControls()) {
+          this._playWebSpeech(text, button).then(resolve, () => resolve());
+        } else {
+          resolve();
+        }
+      };
+
+      const handleEnded = () => finish();
+      const handleError = () => fallback();
+
+      this._activeAudioCleanup = detach;
+      audio.addEventListener("ended", handleEnded);
+      audio.addEventListener("error", handleError);
+
+      try {
+        if (audio.src !== mp3Url) {
+          audio.src = mp3Url;
+        }
+        audio.playbackRate = this.playbackSpeed;
+        audio.currentTime = 0;
+      } catch {
+        // Ignore currentTime errors before metadata loads
+      }
+
+      button?.classList.add("playing");
+      this.isPlaying = true;
+      watchdog = setTimeout(finish, 20000);
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch((err) => {
+          if (err?.name === "AbortError" || this._playSessionId !== sessionId) {
+            finish();
+            return;
+          }
+          fallback();
+        });
+      }
+    });
+  }
+
+  _playWebSpeech(text, button) {
+    if (!this.synth || !this._shouldShowAudioControls()) return Promise.resolve();
+
+    const sessionId = ++this._playSessionId;
+    return new Promise((resolve, reject) => {
+      try {
+        if (this.synth.paused) this.synth.resume();
+      } catch {
+        // Ignore resume errors
+      }
+
+      const needsSettle = Boolean(this.synth.speaking || this.synth.pending);
+      if (needsSettle) {
+        try {
+          this.synth.cancel();
+        } catch {
+          // Ignore cancel errors
+        }
+      }
+
+      const speakNow = () => {
+        if (this._playSessionId !== sessionId) {
+          resolve();
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = this.language;
+        utterance.rate = this.playbackSpeed;
+
+        const voices = this.synth.getVoices();
+        let voice = voices.find((v) => v.name === this.selectedVoiceName);
+        if (!voice) {
+          voice = this._getBestVoice(this.language);
+        }
+        if (voice) utterance.voice = voice;
+
+        let resolved = false;
+        const done = () => {
+          if (resolved) return;
+          resolved = true;
+          clearTimeout(watchdog);
+          button?.classList.remove("playing");
+          this.isPlaying = false;
+          resolve();
+        };
+
+        utterance.onstart = () => {
+          if (this._playSessionId !== sessionId) return;
+          button?.classList.add("playing");
+          this.isPlaying = true;
+        };
+
+        utterance.onend = () => done();
+
+        utterance.onerror = (e) => {
+          if (resolved) return;
+          resolved = true;
+          clearTimeout(watchdog);
+          button?.classList.remove("playing");
+          this.isPlaying = false;
+          if (e.error === "interrupted" || e.error === "canceled") {
+            resolve();
+          } else {
+            reject(e);
+          }
+        };
+
+        const estimatedMs = Math.max(3000, text.length * 120);
+        const watchdog = isIOS()
+          ? setTimeout(() => done(), estimatedMs)
+          : setTimeout(() => done(), estimatedMs + 5000);
+
+        this.synth.speak(utterance);
+      };
+
+      if (needsSettle) {
+        setTimeout(speakNow, 40);
+      } else {
+        speakNow();
+      }
     });
   }
 
