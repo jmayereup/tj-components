@@ -122,7 +122,7 @@ class TjReader extends HTMLElement {
       this.checkBrowserSupport();
 
       // Ensure voices are loaded (Chrome/Edge can be async)
-      if (window.speechSynthesis.onvoiceschanged !== undefined) {
+      if (window.speechSynthesis && window.speechSynthesis.onvoiceschanged !== undefined) {
         window.speechSynthesis.onvoiceschanged = () => {
           this._updateVoiceList();
         };

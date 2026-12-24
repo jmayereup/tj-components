@@ -6,8 +6,8 @@ export function isIOS() {
 }
 
 export function getBestVoice(synth, lang) {
-  if (!synth) return null;
-  const voices = synth.getVoices();
+  if (!synth || typeof synth.getVoices !== "function") return null;
+  const voices = synth.getVoices() || [];
   if (voices.length === 0) return null;
 
   const langPrefix = lang.split(/[-_]/)[0].toLowerCase();
@@ -47,6 +47,10 @@ export function shouldShowAudioControls(synth) {
     ua.includes("webview") ||
     ua.includes("instagram") ||
     ua.includes("facebook") ||
+    ua.includes("fban") ||
+    ua.includes("fbav") ||
+    ua.includes("fb_iab") ||
+    ua.includes("messenger") ||
     ua.includes("line")
   ) {
     return false;

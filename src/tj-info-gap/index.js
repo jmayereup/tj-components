@@ -1004,10 +1004,11 @@ class TjInfoGap extends HTMLElement {
     }
 
     _updateVoiceList() {
+        if (!window.speechSynthesis || typeof window.speechSynthesis.getVoices !== 'function') return;
         const voiceList = this.shadowRoot.getElementById('voice-list');
         if (!voiceList) return;
 
-        const voices = window.speechSynthesis.getVoices();
+        const voices = window.speechSynthesis.getVoices() || [];
         const lang = "en-US";
         const langVoices = voices.filter(v => v.lang.startsWith(lang.split('-')[0]));
         const bestVoice = this._getBestVoice(lang);

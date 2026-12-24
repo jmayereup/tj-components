@@ -33,7 +33,12 @@ class TjPronunciation extends HTMLElement {
     this.audioChunks = [];
     this.recordings = new Map(); // Store blob URLs by activity index
     this.lrState = new Map(); // Track listen/record/playback state per activity
-    this.selectedVoiceName = localStorage.getItem("tj-pronunciation-voice");
+    this.selectedVoiceName = null;
+    try {
+      this.selectedVoiceName = localStorage.getItem("tj-pronunciation-voice");
+    } catch {
+      // Ignore storage access errors in restricted WebViews
+    }
     this.isPlaying = false;
     this.audioMap = {};
     this._sharedAudio = null;
@@ -45,7 +50,12 @@ class TjPronunciation extends HTMLElement {
     this.isSubmitting = false;
     this.hasSubmitted = false;
 
-    const storedSpeed = parseFloat(localStorage.getItem("tj-pronunciation-speed"));
+    let storedSpeed = NaN;
+    try {
+      storedSpeed = parseFloat(localStorage.getItem("tj-pronunciation-speed"));
+    } catch {
+      // Ignore storage access errors in restricted WebViews
+    }
     this.playbackSpeed = isNaN(storedSpeed) ? 0.7 : storedSpeed;
 
     // Listen for voice loading
@@ -132,6 +142,14 @@ class TjPronunciation extends HTMLElement {
     }
   }
 
+  _decodeHTMLEntities(str) {
+    if (!str || typeof str !== 'string') return str;
+    if (!str.includes('&')) return str;
+    const txt = document.createElement('textarea');
+    txt.innerHTML = str;
+    return txt.value;
+  }
+
   connectedCallback() {
     const resolved = resolveComponentParams(this);
     this.submissionUrl = resolved.submissionUrl;
@@ -153,38 +171,59 @@ class TjPronunciation extends HTMLElement {
         else if (this.hasAttribute('config')) {
             jsonText = this.getAttribute('config');
         }
-        // 3. Script tag
+        // 3. Remote URL
+        else if (src) {
+            this.loadData(src);
+            return;
+        }
+        // 4. Script tag
         else if (this.querySelector('script[type="application/json"]')) {
             jsonText = this.querySelector('script[type="application/json"]').textContent.trim();
         }
-        // 4. Default: Text Content
-        else if (!src) {
+        else if (this.querySelector('script[type="text/plain"]')) {
+            jsonText = this.querySelector('script[type="text/plain"]').textContent.trim();
+        }
+        else if (this.querySelector('script')) {
+            jsonText = this.querySelector('script').textContent.trim();
+        }
+        // 5. Default: Text Content
+        else {
             jsonText = this.textContent.trim();
         }
 
         if (jsonText) {
+            let data;
             try {
-                const data = JSON.parse(jsonText);
-                this.render(data);
+                // Decode HTML entities (handles Google Sites HTML sanitizer escaping)
+                jsonText = this._decodeHTMLEntities(jsonText);
+
+                // Pre-process: escape literal newlines inside JSON strings
+                const sanitized = jsonText.replace(/"((?:\\.|[^"\\])*)"/gs, (match, p1) => {
+                    return '"' + p1.replace(/\n/g, '\\n').replace(/\r/g, '\\r') + '"';
+                });
+
+                data = JSON.parse(sanitized);
             } catch (e) {
                 console.error("Error parsing inline JSON data", e);
                 this.shadowRoot.innerHTML = `<p style="color: red;">Error loading pronunciation data: Invalid JSON.</p>`;
+                return;
             }
-        } else if (src) {
-            this.loadData(src);
+            this.render(data);
         }
     });
   }
 
   async loadData(url) {
+    let data;
     try {
       const response = await fetch(url);
-      const data = await response.json();
-      this.render(data);
+      data = await response.json();
     } catch (error) {
       console.error("Error loading pronunciation data:", error);
       this.shadowRoot.innerHTML = `<p style="color: red;">Error loading pronunciation data.</p>`;
+      return;
     }
+    this.render(data);
   }
 
   render(data) {
@@ -453,7 +492,11 @@ class TjPronunciation extends HTMLElement {
       speedSelect.value = this.playbackSpeed.toString();
       speedSelect.addEventListener("change", (e) => {
         this.playbackSpeed = parseFloat(e.target.value);
-        localStorage.setItem("tj-pronunciation-speed", e.target.value);
+        try {
+          localStorage.setItem("tj-pronunciation-speed", e.target.value);
+        } catch {
+          // Ignore storage access errors in restricted WebViews
+        }
       });
     }
 
@@ -1175,7 +1218,7 @@ class TjPronunciation extends HTMLElement {
         utterance.lang = this.language;
         utterance.rate = this.playbackSpeed;
 
-        const voices = this.synth.getVoices();
+        const voices = typeof this.synth.getVoices === "function" ? this.synth.getVoices() || [] : [];
         let voice = voices.find((v) => v.name === this.selectedVoiceName);
         if (!voice) {
           voice = this._getBestVoice(this.language);
@@ -1248,10 +1291,11 @@ class TjPronunciation extends HTMLElement {
   }
 
   _updateVoiceList() {
+    if (!this.synth || typeof this.synth.getVoices !== "function") return;
     const voiceList = this.shadowRoot.getElementById("voice-list");
     if (!voiceList) return;
 
-    const voices = this.synth.getVoices();
+    const voices = this.synth.getVoices() || [];
     const langPrefix = this.language.split(/[-_]/)[0].toLowerCase();
     const langVoices = voices.filter(
       (v) => v.lang.split(/[-_]/)[0].toLowerCase() === langPrefix,
@@ -1278,7 +1322,11 @@ class TjPronunciation extends HTMLElement {
 
       btn.onclick = () => {
         this.selectedVoiceName = voice.name;
-        localStorage.setItem("tj-pronunciation-voice", voice.name);
+        try {
+          localStorage.setItem("tj-pronunciation-voice", voice.name);
+        } catch {
+          // Ignore storage access errors in restricted WebViews
+        }
         this._updateVoiceList();
         this._hideVoiceOverlay();
       };
@@ -1446,4 +1494,9 @@ class TjPronunciation extends HTMLElement {
   }
 }
 
-customElements.define("tj-pronunciation", TjPronunciation);
+if (!customElements.get("tj-pronunciation")) {
+  customElements.define("tj-pronunciation", TjPronunciation);
+}
+if (!customElements.get("pronunciation")) {
+  customElements.define("pronunciation", class extends TjPronunciation {});
+}

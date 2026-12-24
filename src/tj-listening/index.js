@@ -100,13 +100,14 @@ class TjListening extends HTMLElement {
                 this.textContent = ''; // clear only if used directly
             }
 
-            try {
-                if (rawJson) {
+            if (rawJson) {
+                try {
                     this.lessonData = JSON.parse(rawJson);
-                    this._initDataAndRender();
+                } catch (error) {
+                    this.shadowRoot.innerHTML = `<p style="color: red;">Error parsing JSON: ${error.message}</p>`;
+                    return;
                 }
-            } catch (error) {
-                this.shadowRoot.innerHTML = `<p style="color: red;">Error parsing JSON: ${error.message}</p>`;
+                this._initDataAndRender();
             }
         });
     }
@@ -844,10 +845,11 @@ class TjListening extends HTMLElement {
     }
 
     _updateVoiceList() {
+        if (!window.speechSynthesis || typeof window.speechSynthesis.getVoices !== 'function') return;
         const voiceList = this.shadowRoot.getElementById('voice-list');
         if (!voiceList) return;
 
-        const voices = window.speechSynthesis.getVoices();
+        const voices = window.speechSynthesis.getVoices() || [];
         const lang = this._getLang();
         const langPrefix = lang.split(/[-_]/)[0].toLowerCase();
         // Always use prefix-based matching so all variants (e.g. en-US, en-GB) appear
